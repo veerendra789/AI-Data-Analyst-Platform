@@ -1,6 +1,8 @@
 # Signal AI Data Analyst Platform
 # Production Readiness Report
 
+This report records the original evaluation. See the [current production deployment guide](PRODUCTION_DEPLOYMENT.md) for release instructions.
+
 > **Evaluation Timestamp**: 2026-10-08T10:54:00+05:30  
 > **Final Status**: **NOT PRODUCTION READY — BLOCKED BY MANUAL VERIFICATION**
 
@@ -141,13 +143,9 @@ vercel link
 vercel deploy --prod
 ```
 
-### 4. Deploy Frontend to Firebase Hosting
-```bash
-cd frontend
-npm run build
-cd ..
-firebase deploy --only hosting --project data-analystics-6557e --non-interactive
-```
+### 4. Deploy the Frontend
+
+See the [Vercel frontend deployment steps](PRODUCTION_DEPLOYMENT.md#4-frontend-deployment-vercel).
 
 ---
 

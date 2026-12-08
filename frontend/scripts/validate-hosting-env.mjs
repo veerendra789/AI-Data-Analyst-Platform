@@ -5,7 +5,7 @@ import { fileURLToPath, URL } from "node:url";
 
 export function validateHostingEnv(env) {
   for (const name of ["VITE_API_BASE_URL", "VITE_SUPABASE_URL", "VITE_SUPABASE_PUBLISHABLE_KEY"]) {
-    if (!env[name]?.trim()) throw new Error(`Configure ${name} before building for Firebase Hosting.`);
+    if (!env[name]?.trim()) throw new Error(`Configure ${name} before building the production frontend.`);
   }
 
   const api = URL.parse(env.VITE_API_BASE_URL);

@@ -19,7 +19,7 @@ Analysts often lose time moving between spreadsheets, SQL editors, notebooks, an
 
 ## System Architecture
 
-- **Frontend Shell**: React 18 + TypeScript + Vite, styled with Vanilla/Tailwind CSS, deployed to **Firebase Hosting**.
+- **Frontend Shell**: React 18 + TypeScript + Vite, styled with Vanilla/Tailwind CSS, deployed to **Vercel**.
 - **Backend API**: FastAPI (Python 3.12) serverless application deployed to **Vercel**.
 - **Authentication**: **Supabase Auth** (`@supabase/supabase-js` on frontend, verified Supabase Bearer tokens on backend).
 - **Database & Metadata**: **Supabase PostgreSQL** with Row Level Security (RLS) enabled across all tables.
@@ -29,7 +29,7 @@ Analysts often lose time moving between spreadsheets, SQL editors, notebooks, an
 
 ```mermaid
 flowchart LR
-	Browser[React + Vite on Firebase Hosting] -->|Bearer Token| API[FastAPI on Vercel]
+	Browser[React + Vite on Vercel] -->|Bearer Token| API[FastAPI on Vercel]
 	Browser -->|Supabase Auth| Auth[Supabase Authentication]
 	API -->|Server Client| DB[(Supabase PostgreSQL)]
 	API --> Storage[(Private Supabase Storage Bucket)]
@@ -141,35 +141,32 @@ docker compose config -q
 - Environment Variables in Vercel:
   - `SUPABASE_URL`
   - `SUPABASE_SECRET_KEY`
-  - `CORS_ORIGINS` (`https://data-analystics-6557e.web.app`, `https://data-analysis.veerendra.tech`)
+  - `CORS_ORIGINS` (include `https://ai-data-analyst-platform-sa9e.vercel.app`)
   - `REDIS_URL`
   - `LLM_API_KEY` (optional)
 
-### 2. Frontend Deployment (Firebase Hosting)
-- Build output: `frontend/dist`
-- Configuration: `firebase.json` and `.firebaserc`
-- Default Hosting site: `data-analystics-6557e`. The Hosting rewrite serves `index.html` for direct visits to `/reset-password`.
-- Direct command:
-  ```bash
-  firebase deploy --only hosting --project data-analystics-6557e --non-interactive
-  ```
+### 2. Frontend Deployment (Vercel)
+
+- Production frontend: `https://ai-data-analyst-platform-sa9e.vercel.app`
+- Production API: `https://ai-data-analyst-platform-eta.vercel.app`
+- Root Directory: `frontend`. The SPA rewrite is in `frontend/vercel.json`.
+- The frontend project deploys through its Vercel Git integration. Its Vite build output is `frontend/dist` in the checkout.
+- Set the production build variables in the frontend Vercel project. See the [production deployment guide](PRODUCTION_DEPLOYMENT.md).
 
 ### Password recovery configuration
 
-In the Supabase project `azfaieuwnhgjbedfeybl`, set **Authentication → URL Configuration → Site URL** to `https://data-analysis.veerendra.tech`. Add these exact redirect URLs for the origins you use:
+In the Supabase project `azfaieuwnhgjbedfeybl`, the production frontend's **Authentication → URL Configuration → Site URL** is `https://ai-data-analyst-platform-sa9e.vercel.app`. Allow these exact redirect URLs for the origins you use:
 
-- `https://data-analysis.veerendra.tech/reset-password`
-- `https://data-analystics-6557e.web.app/reset-password`
+- `https://ai-data-analyst-platform-sa9e.vercel.app/reset-password`
 - `http://localhost:5173/reset-password` for local development
 
 Under **Authentication → Email → SMTP Settings**, enable custom SMTP. Enter your provider's SMTP host and port, username and password, and a verified sender email and sender name. Use the port the provider specifies for encrypted SMTP submission. Keep those values in Supabase, and disable email-link tracking for auth emails so the provider preserves the confirmation link. In the **Reset Password** email template, keep the link set to `{{ .ConfirmationURL }}`. The app uses the Supabase JavaScript client's recovery callback on the same origin that requested the email. See [Supabase redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls) and [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp).
 
-Before publishing, set the GitHub `firebase-production` variables `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_PUBLISHABLE_KEY`. Run `node scripts/validate-hosting-env.mjs` from `frontend` with those variables exported when building outside the workflow. Keep `SUPABASE_SECRET_KEY` exclusively in the backend environment.
+Before publishing, verify the Vercel frontend variables `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_PUBLISHABLE_KEY`. For a local production check, run `node scripts/validate-hosting-env.mjs` from `frontend` with those variables exported. Keep `SUPABASE_SECRET_KEY` exclusively in the backend environment.
 
 ### 3. GitHub Actions Workflows
 - `.github/workflows/ci.yml`: Runs backend compilation, pytest, frontend vitest, linting, and production build checks on every push and PR.
 - `.github/workflows/deploy-backend.yml`: Deploys FastAPI backend to Vercel and verifies health endpoints `/health` and `/health/db`.
-- `.github/workflows/deploy-frontend.yml`: Runs frontend verification gates and deploys Vite dist output to Firebase Hosting.
 
 ## Full Test Suite & Verification Commands
 

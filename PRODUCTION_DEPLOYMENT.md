@@ -1,6 +1,6 @@
 # Production Deployment Guide — Signal AI Data Analyst Platform
 
-This guide provides step-by-step instructions for deploying the **Signal AI Data Analyst Platform** to production using **Supabase** (Database, Auth, Storage), **Vercel** (FastAPI Backend), and **Firebase Hosting** (React Frontend).
+The **Signal AI Data Analyst Platform** uses Supabase for database, authentication, and storage, and separate Vercel projects for the React frontend and FastAPI backend.
 
 ---
 
@@ -8,12 +8,12 @@ This guide provides step-by-step instructions for deploying the **Signal AI Data
 
 | Variable Name | Environment | Category | Secret? | Description | Recommended Value / Example |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `VITE_API_BASE_URL` | Frontend | Build Variable | No | Production backend FastAPI URL | `https://ai-data-analyst-backend.vercel.app` |
+| `VITE_API_BASE_URL` | Frontend | Build Variable | No | Production backend FastAPI URL | `https://ai-data-analyst-platform-eta.vercel.app` |
 | `VITE_SUPABASE_URL` | Frontend | Build Variable | No | Supabase Project API URL | `https://azfaieuwnhgjbedfeybl.supabase.co` |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Frontend | Build Variable | No | Supabase Anon / Publishable Key | `eyJhbGciOi...` (Anon Key) |
 | `SUPABASE_URL` | Backend | Runtime Secret | No | Supabase Project API URL | `https://azfaieuwnhgjbedfeybl.supabase.co` |
 | `SUPABASE_SECRET_KEY` | Backend | Runtime Secret | **YES** | Supabase Service Role Key | `eyJhbGciOi...` (Service Role Key) |
-| `CORS_ORIGINS` | Backend | Runtime Setting | No | Comma-separated HTTPS origins | `https://data-analystics-6557e.web.app,https://data-analysis.veerendra.tech` |
+| `CORS_ORIGINS` | Backend | Runtime Setting | No | Comma-separated HTTPS origins | `https://ai-data-analyst-platform-sa9e.vercel.app` |
 | `REDIS_URL` | Backend | Runtime Secret | **YES** | Managed Redis connection string | `redis://default:password@us1-managed.upstash.io:6379/0` |
 | `LLM_API_KEY` | Backend | Runtime Secret | **YES** | OpenAI/Claude API Key (optional) | `sk-proj-...` |
 | `APP_ENV` | Backend | Runtime Setting | No | Set to `production` in live deployment | `production` |
@@ -58,7 +58,7 @@ This guide provides step-by-step instructions for deploying the **Signal AI Data
 Set the following environment variables in your Vercel Project Settings (**Settings > Environment Variables**):
 - `SUPABASE_URL` = `https://azfaieuwnhgjbedfeybl.supabase.co`
 - `SUPABASE_SECRET_KEY` = `<your-service-role-key>`
-- `CORS_ORIGINS` = `https://data-analystics-6557e.web.app,https://data-analysis.veerendra.tech`
+- Include `https://ai-data-analyst-platform-sa9e.vercel.app` in `CORS_ORIGINS`.
 - `REDIS_URL` = `<your-managed-redis-url>`
 - `APP_ENV` = `production`
 - `LLM_API_KEY` = `<your-openai-api-key>` (optional)
@@ -73,23 +73,24 @@ vercel deploy --prod
 
 ---
 
-## 4. Frontend Deployment (Firebase Hosting)
+## 4. Frontend Deployment (Vercel)
 
 ### Step 4.1: Configure Environment Variables
-Ensure `.env` or CI build secrets contain:
+Set these production build variables in the frontend Vercel project:
 ```ini
-VITE_API_BASE_URL=https://<your-vercel-deployment-domain>.vercel.app
+VITE_API_BASE_URL=https://ai-data-analyst-platform-eta.vercel.app
 VITE_SUPABASE_URL=https://azfaieuwnhgjbedfeybl.supabase.co
 VITE_SUPABASE_PUBLISHABLE_KEY=<your-supabase-anon-key>
 ```
 
-### Step 4.2: Build and Deploy to Firebase Hosting
+### Step 4.2: Validate and Release
+
+The frontend Vercel project uses Root Directory `frontend` and publishes from its connected Git production branch. The rewrite in `frontend/vercel.json` serves the React app on direct navigation. For a local production build check, export the frontend variables above and run:
 ```bash
 cd frontend
 npm ci
+node scripts/validate-hosting-env.mjs
 npm run build
-cd ..
-firebase deploy --only hosting --project data-analystics-6557e --non-interactive
 ```
 
 ---
@@ -98,7 +99,7 @@ firebase deploy --only hosting --project data-analystics-6557e --non-interactive
 
 Once both services are deployed, perform the following verification:
 
-1. Open `https://data-analystics-6557e.web.app` in an Incognito window.
+1. Open `https://ai-data-analyst-platform-sa9e.vercel.app`, `/login`, and `/reset-password` directly in a private window. Check that the routes render and their JS and CSS assets load. See the [password recovery configuration](README.md#password-recovery-configuration) for the Supabase redirect.
 2. Click **Register** and create a new test user (e.g. `test-user-1@example.com`).
 3. Verify automatic user profile creation in Supabase PostgreSQL.
 4. Upload a raw CSV file in **Data Structurer** or **Datasets**.
