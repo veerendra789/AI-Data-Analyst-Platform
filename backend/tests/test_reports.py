@@ -1,4 +1,5 @@
 import time
+from uuid import UUID
 
 from fastapi.testclient import TestClient
 
@@ -74,13 +75,32 @@ def test_analysis_cache_hit_and_miss(tmp_path, monkeypatch):
     assert second.json() == first.json()
 
 
-def test_background_job_success_and_owner_isolation(tmp_path):
+def test_direct_upload_analysis_and_report_share_dataset_uuid(tmp_path, supabase_test_services):
     client = client_with_database(tmp_path)
     owner_token = register(client, "job-owner@example.com")
     other_token = register(client, "job-other@example.com")
-    dataset_id = upload(client, owner_token)
+    headers = {"Authorization": f"Bearer {owner_token}"}
+    csv = b"date,region,revenue\n2025-01-01,North,10\n2025-02-01,South,20\n2025-03-01,North,30\n"
+    initialized = client.post(
+        "/api/datasets/upload/init",
+        json={"filename": "sales.csv", "content_type": "text/csv", "file_size": len(csv)},
+        headers=headers,
+    )
+    assert initialized.status_code == 201
+    dataset_id = initialized.json()["dataset_id"]
+    assert str(UUID(dataset_id)) == dataset_id
+    supabase_test_services.objects[initialized.json()["storage_path"]] = csv
+    completed = client.post("/api/datasets/upload/complete", json={"dataset_id": dataset_id}, headers=headers)
+    assert completed.status_code == 201
+    assert completed.json()["id"] == dataset_id
+    question = "What is the total revenue?"
+    analysis = client.post("/api/analysis/query", json={"dataset_id": dataset_id, "question": question}, headers=headers)
+    assert analysis.status_code == 200
+    history = client.get(f"/api/analysis/history/{dataset_id}", headers=headers)
+    assert history.status_code == 200
+    assert history.json()[0]["question"] == question
 
-    response = client.post("/api/reports/jobs", json={"dataset_id": dataset_id}, headers={"Authorization": f"Bearer {owner_token}"})
+    response = client.post("/api/reports/jobs", json={"dataset_id": dataset_id}, headers=headers)
     assert response.status_code == 202
     job_id = response.json()["job_id"]
     assert client.get(f"/api/reports/jobs/{job_id}", headers={"Authorization": f"Bearer {other_token}"}).status_code == 404

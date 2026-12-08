@@ -35,7 +35,7 @@ export default function AnalystPage() {
     const asked = question.trim();
     setQuestion(""); setError(""); setLoading(true);
     try {
-      const { data } = await api.post<AnalysisResult>("/api/analysis/query", { dataset_id: Number(datasetId), question: asked });
+      const { data } = await api.post<AnalysisResult>("/api/analysis/query", { dataset_id: datasetId, question: asked });
       setResult(data);
       setHistory((current) => [...current, { id: Date.now(), role: "USER", content: asked, created_at: new Date().toISOString() }, { id: Date.now() + 1, role: "ASSISTANT", content: data.insight, created_at: new Date().toISOString() }]);
     } catch (requestError: any) { setError(requestError.response?.data?.detail ?? "The analysis could not be completed."); } finally { setLoading(false); }

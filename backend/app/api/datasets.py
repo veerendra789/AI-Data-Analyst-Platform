@@ -61,7 +61,7 @@ def initialize_dataset_upload(
     validate_content_type(request.content_type)
     if request.file_size > settings.max_upload_size:
         raise HTTPException(status_code=413, detail="The uploaded file is too large.")
-    dataset_id = uuid4().hex
+    dataset_id = str(uuid4())
     storage_path = object_path(current_user.uid, "datasets", dataset_id, filename)
     create_dataset(
         current_user.uid,
@@ -148,7 +148,7 @@ async def upload_dataset(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     safe_filename = Path((file.filename or "dataset.csv").replace("\\", "/")).name
-    dataset_id = uuid4().hex
+    dataset_id = str(uuid4())
     storage_path = object_path(current_user.uid, "datasets", dataset_id, safe_filename)
     try:
         upload_file(path, storage_path)

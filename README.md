@@ -103,7 +103,7 @@ REDIS_URL=redis://localhost:6379/0
 ```powershell
 docker compose up -d redis
 pip install -r backend/requirements.txt
-uvicorn app.main:app --app-dir backend --reload --port 8000
+uvicorn app.main:app --app-dir backend --env-file .env --reload --port 8000
 ```
 
 ### 3. Start Frontend
@@ -148,10 +148,23 @@ docker compose config -q
 ### 2. Frontend Deployment (Firebase Hosting)
 - Build output: `frontend/dist`
 - Configuration: `firebase.json` and `.firebaserc`
+- Default Hosting site: `data-analystics-6557e`. The Hosting rewrite serves `index.html` for direct visits to `/reset-password`.
 - Direct command:
   ```bash
   firebase deploy --only hosting --project data-analystics-6557e --non-interactive
   ```
+
+### Password recovery configuration
+
+In the Supabase project `azfaieuwnhgjbedfeybl`, set **Authentication → URL Configuration → Site URL** to `https://data-analysis.veerendra.tech`. Add these exact redirect URLs for the origins you use:
+
+- `https://data-analysis.veerendra.tech/reset-password`
+- `https://data-analystics-6557e.web.app/reset-password`
+- `http://localhost:5173/reset-password` for local development
+
+Under **Authentication → Email → SMTP Settings**, enable custom SMTP. Enter your provider's SMTP host and port, username and password, and a verified sender email and sender name. Use the port the provider specifies for encrypted SMTP submission. Keep those values in Supabase, and disable email-link tracking for auth emails so the provider preserves the confirmation link. In the **Reset Password** email template, keep the link set to `{{ .ConfirmationURL }}`. The app uses the Supabase JavaScript client's recovery callback on the same origin that requested the email. See [Supabase redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls) and [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp).
+
+Before publishing, set the GitHub `firebase-production` variables `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_PUBLISHABLE_KEY`. Run `node scripts/validate-hosting-env.mjs` from `frontend` with those variables exported when building outside the workflow. Keep `SUPABASE_SECRET_KEY` exclusively in the backend environment.
 
 ### 3. GitHub Actions Workflows
 - `.github/workflows/ci.yml`: Runs backend compilation, pytest, frontend vitest, linting, and production build checks on every push and PR.

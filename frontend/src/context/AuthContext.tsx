@@ -1,13 +1,64 @@
-import { useEffect, useState, type ReactNode } from "react";
-import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import type { Session } from "@supabase/supabase-js";
 import api from "../services/api";
-import { supabase } from "../lib/supabase";
+import { RecoverySessionError, WorkspaceProfileError } from "../services/supabaseAuthErrors";
+import { supabase, takePendingRecovery } from "../lib/supabase";
+import { isRecoveryPath } from "../lib/recoveryPath";
 import type { User } from "../types/auth";
 import { AuthContext } from "./authContextValue";
+
+type ProfileRequest = { token: string; promise: Promise<void>; failed: boolean };
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [profileUnavailable, setProfileUnavailable] = useState(false);
+  const activeProfileToken = useRef<string | null>(null);
+  const profileRequest = useRef<ProfileRequest | null>(null);
+  const recoverySession = useRef<Session | null>(null);
+  const [recoveryReady, setRecoveryReady] = useState(false);
+
+  const clearRecovery = useCallback(() => {
+    recoverySession.current = null;
+    setRecoveryReady(false);
+  }, []);
+
+  const clearProfile = useCallback(() => {
+    activeProfileToken.current = null;
+    profileRequest.current = null;
+    setUser(null);
+    setIsLoading(false);
+    setProfileUnavailable(false);
+  }, []);
+
+  const loadProfile = useCallback(({ access_token: token }: Session) => {
+    if (activeProfileToken.current !== token) return Promise.reject(new WorkspaceProfileError());
+    const current = profileRequest.current;
+    if (current?.token === token) return current.promise;
+
+    setUser(null);
+    setIsLoading(true);
+    setProfileUnavailable(false);
+    // Bind the request to this session without consulting Supabase from its auth callback.
+    const request: ProfileRequest = {
+      token,
+      failed: false,
+      promise: api.get<User>("/api/auth/me", {
+        headers: { Authorization: `Bearer ${token}` },
+      }).then(({ data }) => {
+        if (profileRequest.current !== request) throw new WorkspaceProfileError();
+        setUser(data);
+      }).catch(() => {
+        request.failed = true;
+        if (profileRequest.current === request) setProfileUnavailable(true);
+        throw new WorkspaceProfileError();
+      }).finally(() => {
+        if (profileRequest.current === request) setIsLoading(false);
+      }),
+    };
+    profileRequest.current = request;
+    return request.promise;
+  }, []);
 
   useEffect(() => {
     if (!supabase) {
@@ -15,60 +66,80 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    let mounted = true;
-    let authRevision = 0;
+    const startRecovery = (session: Session) => {
+      recoverySession.current = session;
+      setRecoveryReady(true);
+      clearProfile();
+    };
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event: AuthChangeEvent, session: Session | null) => {
-        const revision = ++authRevision;
-        if (!session) {
-          if (mounted) {
-            setUser(null);
-            setIsLoading(false);
-          }
+      (event, session) => {
+        if (event === "PASSWORD_RECOVERY" && session && isRecoveryPath()) {
+          takePendingRecovery();
+          startRecovery(session);
           return;
         }
-
-        if (mounted) {
-          setIsLoading(true);
+        const recovery = recoverySession.current;
+        if (recovery && session?.user.id === recovery.user.id
+          && ["INITIAL_SESSION", "TOKEN_REFRESHED", "USER_UPDATED", "SIGNED_IN"].includes(event)) {
+          if (event !== "SIGNED_IN" || session.access_token === recovery.access_token) {
+            recoverySession.current = session;
+            return;
+          }
         }
-
-        window.setTimeout(() => {
-          void api.get<User>("/api/auth/me").then(({ data }) => {
-            if (mounted && revision === authRevision) setUser(data);
-          }).catch(() => {
-            if (mounted && revision === authRevision) setUser(null);
-          }).finally(() => {
-            if (mounted && revision === authRevision) setIsLoading(false);
-          });
-        }, 0);
+        if (recovery) clearRecovery();
+        if (session && !isRecoveryPath()) {
+          activeProfileToken.current = session.access_token;
+          void loadProfile(session).catch(() => undefined);
+        } else clearProfile();
       },
     );
+    const pendingRecovery = takePendingRecovery();
+    if (pendingRecovery && isRecoveryPath()) startRecovery(pendingRecovery);
 
     return () => {
-      mounted = false;
       subscription.unsubscribe();
+      activeProfileToken.current = null;
+      profileRequest.current = null;
     };
-  }, []);
-
-  const loadProfile = async (): Promise<void> => {
-    const { data } = await api.get<User>("/api/auth/me");
-    setUser(data);
-  };
+  }, [clearProfile, clearRecovery, loadProfile]);
 
   const login = async (email: string, password: string) => {
     if (!supabase) throw new Error("Supabase is not configured.");
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    clearRecovery();
+    if (profileRequest.current?.failed) profileRequest.current = null;
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
-    try {
-      await loadProfile();
-    } catch (error) {
-      await supabase.auth.signOut();
-      throw error;
+    if (!data.session) throw new Error("Supabase did not return a session.");
+    await loadProfile(data.session);
+  };
+
+  const retryProfile = async () => {
+    if (!supabase || recoverySession.current) throw new WorkspaceProfileError();
+    const { data: { session }, error } = await supabase.auth.getSession();
+    if (error || !session || session.access_token !== activeProfileToken.current) throw new WorkspaceProfileError();
+    if (profileRequest.current?.failed) profileRequest.current = null;
+    await loadProfile(session);
+  };
+
+  const resetPassword = async (password: string) => {
+    const recovery = recoverySession.current;
+    if (!supabase || !recovery) throw new RecoverySessionError();
+    const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (!session || session.access_token !== recoverySession.current?.access_token) {
+      clearRecovery();
+      throw new RecoverySessionError();
     }
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) throw error;
+    await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
+    clearRecovery();
+    clearProfile();
   };
 
   const register = async (name: string, email: string, password: string): Promise<boolean> => {
     if (!supabase) throw new Error("Supabase is not configured.");
+    if (profileRequest.current?.failed) profileRequest.current = null;
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
@@ -76,28 +147,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     if (error) throw error;
     if (!data.session) return false;
-    try {
-      await loadProfile();
-      return true;
-    } catch (error) {
-      await supabase.auth.signOut();
-      throw error;
-    }
+    await loadProfile(data.session);
+    return true;
   };
 
   const logout = async () => {
-    try {
-      if (supabase) {
-        const { error } = await supabase.auth.signOut();
-        if (error) throw error;
-      }
-    } finally {
-      setUser(null);
+    clearRecovery();
+    clearProfile();
+    if (supabase) {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
     }
   };
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, isLoading, profileUnavailable, login, retryProfile, recoveryReady, resetPassword, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

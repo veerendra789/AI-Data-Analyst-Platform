@@ -61,7 +61,7 @@ export default function ReportsPage() {
     setGenerating(true);
     setSelected(null);
     try {
-      const { data } = await api.post<ReportJob>("/api/reports/jobs", { dataset_id: Number(datasetId), title: title.trim() });
+      const { data } = await api.post<ReportJob>("/api/reports/jobs", { dataset_id: datasetId, title: title.trim() });
       setJob(data);
     } catch (requestError: any) {
       setError(requestError.response?.data?.error?.message ?? "The report could not be started.");

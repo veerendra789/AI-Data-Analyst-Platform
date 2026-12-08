@@ -12,7 +12,7 @@ const api = axios.create({
 });
 
 api.interceptors.request.use(async (config) => {
-  if (supabase) {
+  if (supabase && !config.headers.has("Authorization")) {
     const { data: { session } } = await supabase.auth.getSession();
     if (session?.access_token) {
       config.headers.Authorization = `Bearer ${session.access_token}`;
@@ -20,15 +20,5 @@ api.interceptors.request.use(async (config) => {
   }
   return config;
 });
-
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      if (supabase) void supabase.auth.signOut();
-    }
-    return Promise.reject(error);
-  },
-);
 
 export default api;

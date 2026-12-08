@@ -1,36 +1,31 @@
-import axios from "axios";
-import { useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { BarChart3 } from "lucide-react";
 import { useAuth } from "../context/useAuth";
-import { supabaseAuthErrorMessage } from "../services/supabaseAuthErrors";
+import { supabaseAuthErrorMessage, workspaceProfileMessage } from "../services/supabaseAuthErrors";
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, retryProfile, profileUnavailable } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const message = error || (profileUnavailable ? workspaceProfileMessage : "");
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    await signIn(() => login(email, password));
+  };
+
+  const signIn = async (operation: () => Promise<void>) => {
     setError("");
     setSubmitting(true);
     try {
-      await login(email, password);
+      await operation();
       navigate("/dashboard", { replace: true });
     } catch (requestError) {
-      const authMessage = supabaseAuthErrorMessage(requestError, "login");
-      if (authMessage) {
-        setError(authMessage);
-      } else if (axios.isAxiosError(requestError) && !requestError.response) {
-        setError("The sign-in service is unavailable. Please try again shortly.");
-      } else if (axios.isAxiosError(requestError) && requestError.response?.status === 401) {
-        setError("Invalid email or password.");
-      } else {
-        setError("We could not sign you in. Please check your details and try again.");
-      }
+      setError(supabaseAuthErrorMessage(requestError, "login") ?? "We could not sign you in. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -40,8 +35,10 @@ export default function LoginPage() {
     <AuthLayout title="Welcome back" subtitle="Your workspace is ready when you are.">
       <form className="space-y-5" onSubmit={submit}>
         <Field label="Email" type="email" value={email} onChange={setEmail} />
-        <Field label="Password" type="password" value={password} onChange={setPassword} />
-        {error && <p className="text-sm text-red-700">{error}</p>}
+        <Field label="Password" type="password" value={password} onChange={setPassword}
+          action={<Link className="font-semibold text-moss" to="/forgot-password">Forgot password?</Link>} />
+        {message && <p role="alert" className="text-sm text-red-700">{message}</p>}
+        {profileUnavailable && <button className="text-sm font-semibold text-moss" disabled={submitting} type="button" onClick={() => void signIn(retryProfile)}>Retry loading workspace</button>}
         <button className="w-full rounded-lg bg-ink px-4 py-3 text-sm font-semibold text-paper disabled:opacity-60" disabled={submitting} type="submit">
           {submitting ? "Signing in..." : "Sign in"}
         </button>
@@ -51,8 +48,16 @@ export default function LoginPage() {
   );
 }
 
-function Field({ label, type, value, onChange }: { label: string; type: string; value: string; onChange: (value: string) => void }) {
-  return <label className="block text-sm font-medium"><span className="mb-2 block text-ink/70">{label}</span><input className="w-full rounded-lg border border-ink/15 bg-white px-3 py-3 outline-none focus:border-moss" required type={type} value={value} onChange={(event) => onChange(event.target.value)} /></label>;
+function Field({ label, type, value, onChange, action }: {
+  label: string; type: string; value: string; onChange: (value: string) => void; action?: ReactNode;
+}) {
+  const id = useId();
+  return <div className="text-sm font-medium">
+    <div className="mb-2 flex justify-between gap-3"><label className="text-ink/70" htmlFor={id}>{label}</label>{action}</div>
+    <input id={id} className="w-full rounded-lg border border-ink/15 bg-white px-3 py-3 outline-none focus:border-moss"
+      autoComplete={type === "password" ? "current-password" : "email"}
+      required type={type} value={value} onChange={(event) => onChange(event.target.value)} />
+  </div>;
 }
 
 export function AuthLayout({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {

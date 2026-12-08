@@ -4,6 +4,7 @@ import { Link, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { useAuth } from "./context/useAuth";
 import LoginPage from "./pages/LoginPage";
+import { ForgotPasswordPage, ResetPasswordPage } from "./pages/PasswordRecoveryPages";
 import RegisterPage from "./pages/RegisterPage";
 import DatasetDetailsPage from "./pages/DatasetDetailsPage";
 import DatasetsPage from "./pages/DatasetsPage";
@@ -55,7 +56,7 @@ function Dashboard() {
 }
 
 function App() {
-  return <Routes><Route path="/login" element={<LoginPage />} /><Route path="/register" element={<RegisterPage />} /><Route element={<ProtectedRoute />}><Route path="/dashboard" element={<Dashboard />} /><Route path="/datasets" element={<DatasetsPage />} /><Route path="/datasets/:datasetId" element={<DatasetDetailsPage />} /><Route path="/data-preparation" element={<DataPreparationPage />} /><Route path="/analyst" element={<AnalystLandingPage />} /><Route path="/datasets/:datasetId/analyst" element={<AnalystPage />} /><Route path="/reports" element={<ReportsPage />} /><Route path="/profile" element={<ProfilePage />} /><Route path="/" element={<Navigate to="/dashboard" replace />} /></Route><Route path="*" element={<Navigate to="/dashboard" replace />} /></Routes>;
+  return <Routes><Route path="/login" element={<LoginPage />} /><Route path="/register" element={<RegisterPage />} /><Route path="/forgot-password" element={<ForgotPasswordPage />} /><Route path="/reset-password" element={<ResetPasswordPage />} /><Route element={<ProtectedRoute />}><Route path="/dashboard" element={<Dashboard />} /><Route path="/datasets" element={<DatasetsPage />} /><Route path="/datasets/:datasetId" element={<DatasetDetailsPage />} /><Route path="/data-preparation" element={<DataPreparationPage />} /><Route path="/analyst" element={<AnalystLandingPage />} /><Route path="/datasets/:datasetId/analyst" element={<AnalystPage />} /><Route path="/reports" element={<ReportsPage />} /><Route path="/profile" element={<ProfilePage />} /><Route path="/" element={<Navigate to="/dashboard" replace />} /></Route><Route path="*" element={<Navigate to="/dashboard" replace />} /></Routes>;
 }
 
 function Metric({ label, value, detail }: { label: string; value: string; detail: string }) { return <div className="border-t-2 border-ink/15 pt-3"><p className="text-sm text-ink/55">{label}</p><p className="mt-2 font-display text-4xl">{value}</p><p className="mt-1 text-xs uppercase tracking-[0.12em] text-ink/35">{detail}</p></div>; }

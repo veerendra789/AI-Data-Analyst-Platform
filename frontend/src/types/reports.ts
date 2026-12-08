@@ -1,6 +1,6 @@
 export type Report = {
-  id: number;
-  dataset_id: number;
+  id: string;
+  dataset_id: string;
   title: string;
   content: string;
   created_at: string;
